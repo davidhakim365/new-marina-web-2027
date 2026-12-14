@@ -170,6 +170,24 @@ public sealed class CoursesController : ControllerBase
         };
     }
 
+    [HttpPut("{courseId:guid}/items/order")]
+    [ApiAuthorize(Role = UserRole.Assistant, Permissions = [Permission.ManageLecture, Permission.ManageCourses])]
+    [SwaggerOperation(OperationId = "ReorderCourseItems")]
+    public async Task<ApiWrapper.Success<object?>> ReorderItems(
+        Guid courseId,
+        [FromBody] ReorderCourseItemsRequest request
+    )
+    {
+        if (request?.ItemIds is null)
+            throw new ApiException(CoursesErrors.InvalidItemOrder);
+
+        await _coursesService.ExecuteAsync(
+            new ReorderCourseItemsCommand { CourseId = courseId, ItemIds = request.ItemIds }
+        );
+
+        return new() { Message = "Course content order updated" };
+    }
+
     [HttpPost("{courseId:guid}/publish")]
     [ApiAuthorize(Role = UserRole.Assistant, Permissions = [Permission.ManageCourses])]
     [SwaggerOperation(OperationId = "PublishCourse")]

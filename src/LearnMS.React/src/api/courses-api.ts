@@ -1,5 +1,9 @@
 import { ApiResponse, api } from "@/api";
-import { getGetProfileQueryKey } from "@/generated/api";
+import {
+  getGetCourseQueryKey,
+  getGetProfileQueryKey,
+  getGetStudentCourseDetailsQueryKey,
+} from "@/generated/api";
 import { Course, CourseDetails } from "@/types/courses";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
@@ -99,6 +103,27 @@ export const usePublishingCourseMutation = () => {
       api
         .post(`/api/courses/${id}/${publish ? "publish" : "unpublish"}`)
         .then((res) => res.data),
+  });
+};
+
+export const useReorderCourseItemsMutation = () => {
+  const qc = useQueryClient();
+  return useMutation<
+    ApiResponse<unknown>,
+    unknown,
+    { courseId: string; itemIds: string[] }
+  >({
+    mutationFn: ({ courseId, itemIds }) =>
+      api
+        .put(`/api/courses/${courseId}/items/order`, { itemIds })
+        .then((res) => res.data),
+    onSuccess: (_, { courseId }) => {
+      qc.invalidateQueries({ queryKey: getGetCourseQueryKey(courseId) });
+      qc.invalidateQueries({
+        queryKey: getGetStudentCourseDetailsQueryKey(courseId),
+      });
+      qc.invalidateQueries({ queryKey: ["course", { id: courseId }] });
+    },
   });
 };
 

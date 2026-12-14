@@ -1,3 +1,4 @@
+import { useReorderCourseItemsMutation } from "@/api/courses-api";
 import { AddLectureRequest } from "@/api/lectures-api";
 import Confirmation from "@/components/confirmation";
 import { DashboardCard } from "@/components/dashboard/dashboard-card";
@@ -6,6 +7,23 @@ import Loading from "@/components/loading/loading";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useDashboardPermissions } from "@/hooks/use-dashboard-permissions";
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  type DragEndEvent,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 
 import {
   DropdownMenu,
@@ -44,8 +62,8 @@ import {
 import { GetDashboardCourseResult, Permission, SingleCourseItem } from "@/generated/model";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
-import { Edit2, ListCollapse, Menu, Settings2, BookOpen } from "lucide-react";
-import { useState } from "react";
+import { BookOpen, Edit2, GripVertical, ListCollapse, Menu, Settings2 } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -369,6 +387,41 @@ function CourseContentForm({
   const [isAddingLecture, setIsAddingLecture] = useState(false);
   const navigate = useNavigate();
   const canAddContent = canManageLectures || canManageCourses;
+  const canReorder = canAddContent;
+  const reorderMutation = useReorderCourseItemsMutation();
+  const sortedItems = useMemo(
+    () => [...items].sort((a, b) => (a.order || 0) - (b.order || 0)),
+    [items],
+  );
+  const [orderedItems, setOrderedItems] = useState(sortedItems);
+
+  useEffect(() => {
+    setOrderedItems(sortedItems);
+  }, [sortedItems]);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
+  );
+
+  const onDragEnd = (event: DragEndEvent) => {
+    if (reorderMutation.isPending) return;
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+
+    const oldIndex = orderedItems.findIndex((item) => item.id === active.id);
+    const newIndex = orderedItems.findIndex((item) => item.id === over.id);
+    if (oldIndex < 0 || newIndex < 0) return;
+
+    const next = arrayMove(orderedItems, oldIndex, newIndex);
+    setOrderedItems(next);
+    reorderMutation.mutate(
+      { courseId: id, itemIds: next.map((item) => item.id) },
+      { onError: () => setOrderedItems(sortedItems) },
+    );
+  };
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -426,18 +479,90 @@ function CourseContentForm({
         />
       )}
       {!isAddingLecture && (
-        <div className='flex flex-col gap-2'>
-          {items.map((item) => (
-            <CourseItem
-              key={item.id}
-              item={item}
-              courseId={id}
-              canManageCourses={canManageCourses}
-              canManageLectures={canManageLectures}
-            />
-          ))}
+        <div className="flex flex-col gap-2">
+          {canReorder && orderedItems.length > 1 && (
+            <p className="text-xs text-muted-foreground">
+              {t("admin.courses.reorderHint")}
+            </p>
+          )}
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={onDragEnd}
+          >
+            <SortableContext
+              items={orderedItems.map((item) => item.id)}
+              strategy={verticalListSortingStrategy}
+            >
+              {orderedItems.map((item) => (
+                <SortableCourseItem
+                  key={item.id}
+                  item={item}
+                  courseId={id}
+                  canManageCourses={canManageCourses}
+                  canManageLectures={canManageLectures}
+                  canReorder={canReorder && !reorderMutation.isPending}
+                />
+              ))}
+            </SortableContext>
+          </DndContext>
         </div>
       )}
+    </div>
+  );
+}
+
+function SortableCourseItem({
+  item,
+  courseId,
+  canManageCourses,
+  canManageLectures,
+  canReorder,
+}: {
+  item: SingleCourseItem;
+  courseId: string;
+  canManageCourses: boolean;
+  canManageLectures: boolean;
+  canReorder: boolean;
+}) {
+  const { t } = useTranslation();
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: item.id, disabled: !canReorder });
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={{
+        transform: CSS.Transform.toString(transform),
+        transition,
+      }}
+      className={isDragging ? "relative z-10" : undefined}
+    >
+      <CourseItem
+        item={item}
+        courseId={courseId}
+        canManageCourses={canManageCourses}
+        canManageLectures={canManageLectures}
+        dragHandle={
+          canReorder ? (
+            <button
+              type="button"
+              aria-label={t("admin.courses.dragHandle")}
+              className="cursor-grab touch-none rounded p-1 text-color2 hover:bg-color2/15 active:cursor-grabbing"
+              {...attributes}
+              {...listeners}
+            >
+              <GripVertical className="h-4 w-4" />
+            </button>
+          ) : null
+        }
+      />
     </div>
   );
 }
@@ -447,18 +572,23 @@ function CourseItem({
   courseId,
   canManageCourses,
   canManageLectures,
+  dragHandle,
 }: {
   item: SingleCourseItem;
   courseId: string;
   canManageCourses: boolean;
   canManageLectures: boolean;
+  dragHandle?: ReactNode;
 }) {
   const isExam = item.type === "Exam";
   const canOpen = isExam ? canManageCourses : canManageLectures;
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-2 rounded border border-color2/25 bg-color2/10 p-2 text-color2 sm:flex-row sm:items-center sm:justify-between">
-      <p className="min-w-0 flex-1 break-words">{item.title}</p>
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        {dragHandle}
+        <p className="min-w-0 flex-1 break-words">{item.title}</p>
+      </div>
       <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
         <Badge className="h-5">{item.type}</Badge>
         {canOpen && (

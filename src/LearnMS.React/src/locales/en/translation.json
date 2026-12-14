@@ -949,6 +949,8 @@
       "content": "Course Content",
       "addLecture": "Add Lecture",
       "addExam": "Add Exam",
+      "reorderHint": "Drag lectures and exams to change their order.",
+      "dragHandle": "Drag to reorder",
       "descriptionLabel": "Description",
       "level": "Level",
       "levelPlaceholder": "Select a level",

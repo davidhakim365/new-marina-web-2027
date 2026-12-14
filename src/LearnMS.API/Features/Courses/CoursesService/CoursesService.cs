@@ -388,6 +388,39 @@ public sealed class CoursesService : ICoursesService
         await _context.SaveChangesAsync();
     }
 
+    public async Task ExecuteAsync(ReorderCourseItemsCommand command)
+    {
+        var course =
+            await _context
+                .Courses.Include(x => x.Lectures)
+                .Include(x => x.Exams)
+                .FirstOrDefaultAsync(x => x.Id == command.CourseId)
+            ?? throw new ApiException(CoursesErrors.NotFound);
+
+        var lecturesById = course.Lectures.ToDictionary(x => x.Id);
+        var examsById = course.Exams.ToDictionary(x => x.Id);
+        var expectedCount = lecturesById.Count + examsById.Count;
+
+        if (
+            command.ItemIds.Count != expectedCount
+            || command.ItemIds.Distinct().Count() != expectedCount
+        )
+            throw new ApiException(CoursesErrors.InvalidItemOrder);
+
+        for (var i = 0; i < command.ItemIds.Count; i++)
+        {
+            var itemId = command.ItemIds[i];
+            if (lecturesById.TryGetValue(itemId, out var lecture))
+                lecture.Order = i;
+            else if (examsById.TryGetValue(itemId, out var exam))
+                exam.Order = i;
+            else
+                throw new ApiException(CoursesErrors.InvalidItemOrder);
+        }
+
+        await _context.SaveChangesAsync();
+    }
+
     public async Task ExecuteAsync(DeleteLessonCommand command)
     {
         var lecture =

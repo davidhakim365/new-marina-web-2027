@@ -951,6 +951,8 @@
       "content": "محتوى الدورة",
       "addLecture": "إضافة محاضرة",
       "addExam": "إضافة امتحان",
+      "reorderHint": "اسحب المحاضرات والامتحانات لتغيير ترتيبها.",
+      "dragHandle": "اسحب لإعادة الترتيب",
       "descriptionLabel": "الوصف",
       "level": "المستوى",
       "levelPlaceholder": "اختر المستوى",

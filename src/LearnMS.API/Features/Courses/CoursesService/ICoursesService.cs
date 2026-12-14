@@ -14,6 +14,7 @@ public interface ICoursesService
     public Task ExecuteAsync(UpdateLectureCommand command);
     public Task ExecuteAsync(DeleteCourseCommand command);
     public Task ExecuteAsync(DeleteLectureCommand command);
+    public Task ExecuteAsync(ReorderCourseItemsCommand command);
     public Task ExecuteAsync(DeleteLessonCommand command);
     public Task ExecuteAsync(PublishLectureCommand command);
     public Task ExecuteAsync(UnPublishLectureCommand command);
